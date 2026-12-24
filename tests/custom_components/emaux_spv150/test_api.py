@@ -1,5 +1,6 @@
 """Tests for the low-level pump HTTP client."""
 
+import asyncio
 from unittest.mock import MagicMock
 
 import pytest
@@ -65,6 +66,39 @@ async def test_get_status_invalid_json_raises():
     api = PumpAPI("192.168.1.50", _session("<html>500 error</html>"))
     with pytest.raises(PumpError, match="unreadable"):
         await api.get_status()
+
+
+@pytest.mark.asyncio
+async def test_get_status_oversized_number_raises():
+    """Python refuses to read an integer of more than 4300 digits: a failure, not a crash of the poll."""
+    api = PumpAPI("192.168.1.50", _session('{"CurrentSpeed": ' + "9" * 5000 + "}"))
+    with pytest.raises(PumpError, match="unreadable"):
+        await api.get_status()
+
+
+@pytest.mark.asyncio
+async def test_requests_are_sent_one_at_a_time():
+    """The pump's small web server never gets a command while a status read is in progress."""
+    in_progress = 0
+    most_in_progress = 0
+
+    class SlowResponse(_FakeResponse):
+        async def text(self) -> str:
+            nonlocal in_progress, most_in_progress
+            in_progress += 1
+            most_in_progress = max(most_in_progress, in_progress)
+            await asyncio.sleep(0)
+            in_progress -= 1
+            return '{"CurrentSpeed": "1500", "SetCurrentSpeed": 1800}'
+
+    session = MagicMock()
+    session.get = MagicMock(side_effect=lambda *args, **kwargs: SlowResponse())
+    api = PumpAPI("192.168.1.50", session)
+
+    await asyncio.gather(api.get_status(), api.set_key("SetCurrentSpeed", 1800))
+
+    assert session.get.call_count == 2
+    assert most_in_progress == 1
 
 
 @pytest.mark.asyncio

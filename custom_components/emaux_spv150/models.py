@@ -5,16 +5,21 @@ typed object so every entity reads strongly-typed fields instead of repeating
 ``float(...)`` / ``== "1"`` conversions on the raw dict.
 """
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
 
 def to_float(value: Any) -> float | None:
-    """Coerce a raw pump value to float, or None when it cannot be parsed."""
+    """Coerce a raw value to a finite float, or None when it is not one.
+
+    float() accepts "nan" and "inf": one of them would crash int() or stay in the energy counter for good.
+    """
     try:
-        return float(value)
-    except TypeError, ValueError:
+        number = float(value)
+    except TypeError, ValueError, OverflowError:
         return None
+    return number if math.isfinite(number) else None
 
 
 @dataclass(frozen=True)

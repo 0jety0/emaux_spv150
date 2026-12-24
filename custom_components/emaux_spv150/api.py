@@ -1,3 +1,4 @@
+import asyncio
 import ipaddress
 import json
 import logging
@@ -31,6 +32,8 @@ class PumpAPI:
         self._base_url = f"http://{_url_host(host)}/cgi-bin/EpvCgi"
         self._session = session
         self._timeout = ClientTimeout(total=timeout)
+        # The pump's small web server is slow: it gets one request at a time.
+        self._request_lock = asyncio.Lock()
 
     def set_timeout(self, seconds: float) -> None:
         """Update the per-request timeout (applied to the next request)."""
@@ -46,7 +49,7 @@ class PumpAPI:
         """
         _LOGGER.debug("Requesting %s", url)
         try:
-            async with self._session.get(url, timeout=self._timeout) as response:
+            async with self._request_lock, self._session.get(url, timeout=self._timeout) as response:
                 response.raise_for_status()
                 payload = json.loads(await response.text())
         except ClientResponseError as err:
@@ -56,7 +59,7 @@ class PumpAPI:
             raise PumpError(f"Pump request failed: {type(err).__name__}") from err
         except TimeoutError as err:
             raise PumpError(f"Pump request timed out after {self._timeout.total:g}s") from err
-        except (json.JSONDecodeError, UnicodeDecodeError) as err:
+        except ValueError as err:  # not JSON, not text, or a number too long to be read
             raise PumpError(f"Pump returned an unreadable response: {err}") from err
         if not isinstance(payload, dict):
             raise PumpError(f"Pump returned JSON that is not an object: {type(payload).__name__}")
