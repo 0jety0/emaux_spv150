@@ -66,7 +66,8 @@ Ou **Paramètres > Appareils & services > Ajouter une intégration > Emaux SPV15
 3. (optionnel) Choisissez le capteur de puissance réseau utilisé par le mode solaire.
 
 La pompe est contactée avant la création de l'entrée (test sauté si le switch choisi est éteint). Une même adresse IP
-ne peut pas être ajoutée deux fois. Pour changer plus tard l'adresse IP ou les entités : **⋮ > Reconfigurer**.
+ne peut pas être ajoutée deux fois. Pour changer plus tard l'adresse IP, le switch ou le capteur
+réseau : **⋮ > Reconfigurer**.
 
 ## Options configurables
 
@@ -74,9 +75,6 @@ ne peut pas être ajoutée deux fois. Pour changer plus tard l'adresse IP ou les
 
 | Option | Description | Défaut |
 |--------|-------------|--------|
-| Adresse IP | Adresse IP de la pompe | — |
-| Switch externe | Prise ou switch qui alimente la pompe : tant qu'il est éteint, la pompe n'est pas interrogée | — |
-| Capteur puissance réseau | Capteur de puissance utilisé par le mode solaire | — |
 | Consigne (W) | Puissance réseau visée par le mode solaire | 0 W |
 | Borne basse de la bande morte (W) | En dessous : accélérer | 0 W |
 | Borne haute de la bande morte (W) | Au-dessus : ralentir | 100 W |
@@ -214,8 +212,9 @@ Emaux. L'intégration parle au même serveur web local. Les autres modèles Emau
 
 ## Limites connues
 
-- L'interface web de la pompe n'a pas d'authentification et passe en HTTP simple : gardez-la sur un réseau local de confiance.
-- Une seule pompe par instance Home Assistant : les identifiants uniques des entités ne sont pas encore préfixés par entrée.
+- L'interface web de la pompe n'a pas d'authentification et passe en HTTP simple : toute personne sur le même réseau peut
+  démarrer, arrêter ou ralentir la pompe. Gardez-la sur un réseau de confiance, ou sur un réseau isolé que seul Home
+  Assistant peut joindre, et ne l'exposez jamais sur internet.
 - Le mode `Off` coupe seulement la régulation solaire ; il n'arrête pas la pompe (utilisez le switch marche/arrêt).
 - L'énergie est calculée par l'intégration à partir de la puissance lue à chaque polling : c'est une estimation.
 - L'attente d'amorçage ne s'applique que quand le switch externe allume la pompe, pas après un redémarrage de Home Assistant.
