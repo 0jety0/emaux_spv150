@@ -1,8 +1,38 @@
-from homeassistant.core import HomeAssistant
+from typing import Any
+
+from homeassistant.const import CONF_HOST
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .const import PLATFORMS
+from .const import CONF_GRID_POWER_ENTITY, CONF_SWITCH_ENTITY, PLATFORMS
 from .coordinator import PumpConfigEntry, PumpCoordinator
+
+# Prefix of every entity unique ID in version 1, the same for all entries.
+V1_UNIQUE_ID_PREFIX = "spv150_"
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: PumpConfigEntry) -> bool:
+    """Migrate an entry saved by version 2.3.3 or earlier of the integration.
+
+    Version 1 -> 2: entity unique IDs start with the entry ID, and the connection settings live only in
+    the entry data (the options flow used to keep a copy in the options, which won over the data).
+    """
+    if entry.version == 1:
+
+        @callback
+        def prefix_with_entry_id(entity: er.RegistryEntry) -> dict[str, Any] | None:
+            if not entity.unique_id.startswith(V1_UNIQUE_ID_PREFIX):
+                return None
+            return {"new_unique_id": f"{entry.entry_id}_{entity.unique_id.removeprefix(V1_UNIQUE_ID_PREFIX)}"}
+
+        await er.async_migrate_entries(hass, entry.entry_id, prefix_with_entry_id)
+
+        options = dict(entry.options)
+        connection_keys = (CONF_HOST, CONF_SWITCH_ENTITY, CONF_GRID_POWER_ENTITY)
+        data = {**entry.data, **{key: options.pop(key) for key in connection_keys if key in options}}
+        hass.config_entries.async_update_entry(entry, data=data, options=options, unique_id=data[CONF_HOST], version=2)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: PumpConfigEntry) -> bool:
@@ -25,7 +55,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: PumpConfigEntry) -> boo
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: PumpConfigEntry) -> None:
-    """Reload only when connection settings change; otherwise apply options live.
+    """Reload only when the connection settings (entry data) change; otherwise apply the options live.
 
     Only host / switch / grid-power entity require a full reload. Regulation
     parameters (setpoint, dead band, steps, RPM, poll interval, mode) are applied

@@ -24,8 +24,7 @@ class ControlModeSelect(PumpBaseEntity, SelectEntity):
     _attr_translation_key = "control_mode"
 
     def __init__(self, coordinator: PumpCoordinator) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = "spv150_control_mode"
+        super().__init__(coordinator, "control_mode")
         self._attr_options = [mode.value for mode in ControlMode]
 
     @property

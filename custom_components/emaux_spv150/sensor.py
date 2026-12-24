@@ -83,9 +83,8 @@ class PumpSensor(PumpBaseEntity, SensorEntity):
     entity_description: PumpSensorDescription
 
     def __init__(self, coordinator: PumpCoordinator, description: PumpSensorDescription) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, description.key)
         self.entity_description = description
-        self._attr_unique_id = f"spv150_{description.key}"
 
     @property
     @override
@@ -103,8 +102,7 @@ class PumpEnergySensor(PumpBaseEntity, RestoreSensor):
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
 
     def __init__(self, coordinator: PumpCoordinator) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = "spv150_energy_kwh"
+        super().__init__(coordinator, "energy_kwh")
 
     @override
     async def async_added_to_hass(self) -> None:

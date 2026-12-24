@@ -39,6 +39,7 @@ def mock_pump_api():
 def config_entry():
     return MockConfigEntry(
         domain=DOMAIN,
+        version=2,
         data={"host": MOCK_HOST, "switch_entity": ""},
         options={},
         entry_id="test_entry_id",
@@ -51,6 +52,7 @@ def config_entry_with_switch():
     """Config entry that references an external power switch."""
     return MockConfigEntry(
         domain=DOMAIN,
+        version=2,
         data={"host": MOCK_HOST, "switch_entity": MOCK_SWITCH},
         options={},
         entry_id="test_entry_switch",
@@ -63,6 +65,7 @@ def solar_entry():
     """Config entry in solar mode, reading a grid-power sensor, without a power switch."""
     return MockConfigEntry(
         domain=DOMAIN,
+        version=2,
         data={"host": MOCK_HOST, "switch_entity": "", "grid_power_entity": MOCK_GRID},
         options={"control_mode": "solar"},
         entry_id="test_entry_solar",
@@ -92,8 +95,9 @@ async def poll_after(hass: HomeAssistant, freezer, delay: timedelta) -> None:
 
 
 def entity_id(hass: HomeAssistant, platform: str, key: str) -> str:
-    """Entity ID of one of the pump entities, found by its unique ID."""
-    return er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"spv150_{key}")
+    """Entity ID of one of the entities of the first pump, found by its unique ID."""
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    return er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{key}")
 
 
 def state(hass: HomeAssistant, platform: str, key: str) -> str:

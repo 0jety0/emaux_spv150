@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import override
 
@@ -44,31 +43,6 @@ from .solar import SolarControllerConfig, SolarRegulator
 _LOGGER = logging.getLogger(__name__)
 
 type PumpConfigEntry = ConfigEntry["PumpCoordinator"]
-
-
-@dataclass(frozen=True)
-class ConnectionSettings:
-    """Settings that need a reload when they change."""
-
-    host: str
-    switch_entity_id: str | None
-    grid_power_entity: str
-
-
-def connection_settings(entry: ConfigEntry) -> ConnectionSettings:
-    """Return the connection settings in use: options win over data.
-
-    The options flow stores all three (an empty entity as ""), so an entity present in the options
-    wins even when empty; the host in the options wins only when set.
-    """
-    opts, data = entry.options, entry.data
-    switch = opts[CONF_SWITCH_ENTITY] if CONF_SWITCH_ENTITY in opts else data.get(CONF_SWITCH_ENTITY)
-    grid = opts[CONF_GRID_POWER_ENTITY] if CONF_GRID_POWER_ENTITY in opts else data.get(CONF_GRID_POWER_ENTITY)
-    return ConnectionSettings(
-        host=opts.get(CONF_HOST) or data[CONF_HOST],
-        switch_entity_id=switch or None,
-        grid_power_entity=grid or "",
-    )
 
 
 def is_switch_off(hass: HomeAssistant, entity_id: str | None) -> bool:
@@ -143,13 +117,12 @@ class PumpCoordinator(DataUpdateCoordinator[PumpStatus]):
     speed_change_interval: int
 
     def __init__(self, hass: HomeAssistant, entry: PumpConfigEntry) -> None:
-        # Connection-relevant settings: a change in any of these requires a full
+        # Connection settings (host, switch, grid sensor): a change in any of these requires a full
         # reload (handled by the update listener in __init__.py).
-        settings = connection_settings(entry)
-        self.host: str = settings.host
-        self.switch_entity_id: str | None = settings.switch_entity_id
-        self.grid_power_entity: str = settings.grid_power_entity
-        self.api_pump = PumpAPI(settings.host, async_get_clientsession(hass))
+        self._connection = dict(entry.data)
+        self.switch_entity_id: str | None = entry.data.get(CONF_SWITCH_ENTITY) or None
+        self.grid_power_entity: str | None = entry.data.get(CONF_GRID_POWER_ENTITY) or None
+        self.api_pump = PumpAPI(entry.data[CONF_HOST], async_get_clientsession(hass))
 
         # Speed change throttle
         self._last_speed_change_time: datetime | None = None
@@ -189,13 +162,11 @@ class PumpCoordinator(DataUpdateCoordinator[PumpStatus]):
     # -------------------------------------------------------------------------
 
     def connection_settings_changed(self, entry: PumpConfigEntry) -> bool:
-        """Return True if host / switch / grid entity differ from the live values.
+        """Return True if the entry data (host, switch, grid sensor) differ from the ones in use.
 
-        These are the only settings that require a full reload; everything else
-        is applied live via apply_options().
+        These are the only settings that require a full reload; the options are applied live by apply_options().
         """
-        live = ConnectionSettings(self.host, self.switch_entity_id, self.grid_power_entity)
-        return connection_settings(entry) != live
+        return dict(entry.data) != self._connection
 
     def apply_options(self, entry: PumpConfigEntry) -> None:
         """Read the settings from the entry options (or their default) into the live state.

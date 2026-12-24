@@ -62,6 +62,22 @@ async def test_running_status_given_as_a_number_is_read(hass: HomeAssistant, con
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+async def test_not_finite_values_are_unknown_and_not_billed(
+    hass: HomeAssistant, config_entry, mock_pump_api, freezer, value
+):
+    """A value that is not a finite number neither fails the poll nor corrupts the energy counter for good."""
+    mock_pump_api.get_status.return_value = {**MOCK_STATUS, "CurrentWatts": value, "SpeedSelected": value}
+    await setup_integration(hass, config_entry)
+    await poll_after(hass, freezer, timedelta(hours=1))
+
+    assert state(hass, "sensor", "current_watts") == STATE_UNKNOWN
+    assert state(hass, "number", "speed_selected") == STATE_UNKNOWN
+    assert float(state(hass, "number", "current_speed")) == 1500
+    assert float(state(hass, "sensor", "energy_kwh")) == 0
+
+
+@pytest.mark.asyncio
 async def test_failed_poll_makes_the_pump_unavailable_with_the_reason(
     hass: HomeAssistant, init_integration, mock_pump_api, freezer, caplog
 ):
@@ -231,8 +247,8 @@ async def test_solar_regulation_reads_the_grid_power_in_its_unit(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("grid_entity", "state_value"),
-    [(MOCK_GRID, "unavailable"), ("sensor.other_grid_power", "-2000")],
-    ids=["unavailable", "missing"],
+    [(MOCK_GRID, "unavailable"), (MOCK_GRID, "-inf"), ("sensor.other_grid_power", "-2000")],
+    ids=["unavailable", "infinite", "missing"],
 )
 async def test_solar_regulation_waits_for_a_usable_grid_reading(
     hass: HomeAssistant, solar_entry, mock_pump_api, grid_entity, state_value
@@ -243,6 +259,7 @@ async def test_solar_regulation_waits_for_a_usable_grid_reading(
     await setup_integration(hass, solar_entry)
 
     mock_pump_api.set_key.assert_not_called()
+    assert float(state(hass, "number", "current_speed")) == 1500
 
 
 @pytest.mark.asyncio
@@ -266,6 +283,7 @@ async def test_solar_mode_without_a_grid_sensor_leaves_the_speed_alone(hass: Hom
     """With no grid sensor configured the solar mode has nothing to regulate on."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=2,
         data={"host": MOCK_HOST, "switch_entity": "", "grid_power_entity": ""},
         options={"control_mode": "solar"},
         unique_id=MOCK_HOST,
@@ -373,6 +391,7 @@ async def test_solar_regulation_waits_for_the_priming_after_the_switch_turns_on(
     """After the power switch turns on, the pump primes at its own speed before the solar mode drives it."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=2,
         data={"host": MOCK_HOST, "switch_entity": MOCK_SWITCH, "grid_power_entity": MOCK_GRID},
         options={"control_mode": "solar", "priming_time": 120},
         unique_id=MOCK_HOST,

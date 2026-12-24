@@ -25,8 +25,7 @@ class RunStopSwitchEntity(PumpBaseEntity, SwitchEntity):
     _attr_translation_key = "running_status"
 
     def __init__(self, coordinator: PumpCoordinator) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = "spv150_running_status"
+        super().__init__(coordinator, "running_status")
 
     @property
     @override
