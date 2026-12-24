@@ -203,9 +203,8 @@ class PumpNumber(PumpBaseEntity, NumberEntity):
     entity_description: PumpNumberDescription
 
     def __init__(self, coordinator: PumpCoordinator, description: PumpNumberDescription) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, description.key)
         self.entity_description = description
-        self._attr_unique_id = f"spv150_{description.key}"
 
     @property
     @override
@@ -224,9 +223,8 @@ class SettingNumber(PumpBaseEntity, NumberEntity):
     entity_description: SettingNumberDescription
 
     def __init__(self, coordinator: PumpCoordinator, description: SettingNumberDescription) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, description.key)
         self.entity_description = description
-        self._attr_unique_id = f"spv150_{description.key}"
 
     @property
     @override

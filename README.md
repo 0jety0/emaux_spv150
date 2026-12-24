@@ -66,7 +66,7 @@ Or **Settings > Devices & Services > Add integration > Emaux SPV150**, then:
 3. (optional) Pick the grid-power sensor used by the solar mode.
 
 The pump is contacted before the entry is created (skipped while the selected switch is off). The same IP address
-cannot be added twice. To change the IP address or the entities later, use **⋮ > Reconfigure**.
+cannot be added twice. To change the IP address, the switch or the grid sensor later, use **⋮ > Reconfigure**.
 
 ## Configurable options
 
@@ -74,9 +74,6 @@ cannot be added twice. To change the IP address or the entities later, use **⋮
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| IP address | Pump IP address | — |
-| External switch | Plug or switch powering the pump: while it is off, the pump is not polled | — |
-| Grid-power sensor | Power sensor used by the solar mode | — |
 | Setpoint (W) | Grid power the solar mode aims for | 0 W |
 | Dead-band lower bound (W) | Below this grid power: speed up | 0 W |
 | Dead-band upper bound (W) | Above this grid power: slow down | 100 W |
@@ -220,8 +217,9 @@ network: a supported pump answers with its speed, power and status.
 
 ## Known limitations
 
-- The pump's web interface has no authentication and uses plain HTTP: keep it on a trusted local network.
-- One pump per Home Assistant instance: entity unique IDs are not yet prefixed per config entry.
+- The pump's web interface has no authentication and uses plain HTTP: anyone on the same network can start, stop or
+  slow down the pump. Keep it on a trusted network, or on an isolated one that only Home Assistant can reach, and never
+  expose it to the internet.
 - The `Off` mode only disables the solar regulation; it does not stop the pump (use the run/stop switch).
 - Energy is computed by the integration from the power read at each poll, so it is an estimate.
 - The priming wait only applies when the external switch turns the pump on, not after a Home Assistant restart.

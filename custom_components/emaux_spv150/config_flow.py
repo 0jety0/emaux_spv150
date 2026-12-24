@@ -34,7 +34,7 @@ from .const import (
     STEP_UP_MAX,
     STEP_UP_MIN,
 )
-from .coordinator import connection_settings, is_switch_off
+from .coordinator import is_switch_off
 
 SWITCH_SELECTOR = EntitySelector(
     EntitySelectorConfig(filter=EntityWithDeviceFilterSelectorConfig(domain=Platform.SWITCH))
@@ -99,16 +99,19 @@ def _connection_schema(host: str) -> probatio.Schema:
     )
 
 
-def _suggested_entities(switch_entity: str | None, grid_power_entity: str | None) -> dict[str, str]:
-    """Suggested values for the entity fields, leaving out the empty ones (no entity to preselect)."""
-    entities = {CONF_SWITCH_ENTITY: switch_entity, CONF_GRID_POWER_ENTITY: grid_power_entity}
-    return {key: value for key, value in entities.items() if value}
+def _connection_data(user_input: dict[str, Any]) -> dict[str, str]:
+    """Entry data from the connection form; an entity field left empty is absent from user_input: store ""."""
+    return {
+        CONF_HOST: user_input[CONF_HOST].strip(),
+        CONF_SWITCH_ENTITY: user_input.get(CONF_SWITCH_ENTITY, ""),
+        CONF_GRID_POWER_ENTITY: user_input.get(CONF_GRID_POWER_ENTITY, ""),
+    }
 
 
 class EmauxSpv150ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Emaux SPV150."""
 
-    VERSION = 1
+    VERSION = 2
 
     @override
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -116,24 +119,18 @@ class EmauxSpv150ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            host = user_input[CONF_HOST].strip()
+            connection = _connection_data(user_input)
+            host = connection[CONF_HOST]
             if not is_valid_host(host):
                 errors["base"] = "invalid_host"
             else:
                 await self.async_set_unique_id(host)
                 self._abort_if_unique_id_configured()
 
-                if await _pump_unreachable(self.hass, host, user_input.get(CONF_SWITCH_ENTITY)):
+                if await _pump_unreachable(self.hass, host, connection[CONF_SWITCH_ENTITY]):
                     errors["base"] = "cannot_connect"
                 else:
-                    return self.async_create_entry(
-                        title="SPV150",
-                        data={
-                            CONF_HOST: host,
-                            CONF_SWITCH_ENTITY: user_input.get(CONF_SWITCH_ENTITY) or "",
-                            CONF_GRID_POWER_ENTITY: user_input.get(CONF_GRID_POWER_ENTITY) or "",
-                        },
-                    )
+                    return self.async_create_entry(title="SPV150", data=connection)
 
         return self.async_show_form(step_id="user", data_schema=_connection_schema(DEFAULT_HOST), errors=errors)
 
@@ -143,7 +140,8 @@ class EmauxSpv150ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
 
         if user_input is not None:
-            host = user_input[CONF_HOST].strip()
+            connection = _connection_data(user_input)
+            host = connection[CONF_HOST]
             if not is_valid_host(host):
                 errors["base"] = "invalid_host"
             else:
@@ -151,31 +149,17 @@ class EmauxSpv150ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     await self.async_set_unique_id(host)
                     self._abort_if_unique_id_configured()
 
-                if await _pump_unreachable(self.hass, host, user_input.get(CONF_SWITCH_ENTITY)):
+                if await _pump_unreachable(self.hass, host, connection[CONF_SWITCH_ENTITY]):
                     errors["base"] = "cannot_connect"
                 else:
-                    connection = {
-                        CONF_HOST: host,
-                        CONF_SWITCH_ENTITY: user_input.get(CONF_SWITCH_ENTITY) or "",
-                        CONF_GRID_POWER_ENTITY: user_input.get(CONF_GRID_POWER_ENTITY) or "",
-                    }
-                    # The coordinator reads options first: drop the copies the options flow may
-                    # have stored so the reconfigured values win. The update listener reloads.
-                    return self.async_update_and_abort(
-                        entry,
-                        unique_id=host,
-                        data_updates=connection,
-                        options={k: v for k, v in entry.options.items() if k not in connection},
-                    )
+                    # The update listener reloads the entry.
+                    return self.async_update_and_abort(entry, unique_id=host, data_updates=connection)
 
-        # Show the values actually in use.
-        settings = connection_settings(entry)
+        # Suggested (not default) entities: a default would come back when the field is cleared.
+        suggested = {key: value for key, value in entry.data.items() if value}
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=self.add_suggested_values_to_schema(
-                _connection_schema(settings.host),
-                _suggested_entities(settings.switch_entity_id, settings.grid_power_entity),
-            ),
+            data_schema=self.add_suggested_values_to_schema(_connection_schema(entry.data[CONF_HOST]), suggested),
             errors=errors,
         )
 
@@ -188,55 +172,21 @@ class EmauxSpv150ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class EmauxSpv150OptionsFlow(config_entries.OptionsFlow):
-    """Handle options for Emaux SPV150."""
-
-    def _host_used_by_another_entry(self, host: str) -> bool:
-        """Return True when another entry of this integration already drives the pump at host."""
-        return any(
-            connection_settings(entry).host == host
-            for entry in self.hass.config_entries.async_entries(DOMAIN)
-            if entry.entry_id != self.config_entry.entry_id
-        )
+    """Handle the regulation settings; the connection settings are changed by the reconfigure flow."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Handle options update."""
         errors: dict[str, str] = {}
-        values = {**OPTION_DEFAULTS, **self.config_entry.options}
-        settings = connection_settings(self.config_entry)
 
         if user_input is not None:
-            # A cleared optional entity field is absent from user_input: store it as "none".
-            user_input = {
-                CONF_SWITCH_ENTITY: "",
-                CONF_GRID_POWER_ENTITY: "",
-                **user_input,
-                CONF_HOST: user_input.get(CONF_HOST, "").strip(),
-            }
-            if not is_valid_host(user_input.get(CONF_HOST, "")):
-                errors["base"] = "invalid_host"
-
-            if user_input.get(CONF_DEAD_BAND_LOWER, 0) > user_input.get(CONF_DEAD_BAND_UPPER, 1):
+            if user_input[CONF_DEAD_BAND_LOWER] > user_input[CONF_DEAD_BAND_UPPER]:
                 errors[CONF_DEAD_BAND_LOWER] = "dead_band_range_invalid"
+            else:
+                return self.async_create_entry(data={**self.config_entry.options, **user_input})
 
-            if not errors:
-                # Only a new host needs checking: a booting or unplugged pump must not block saving a setting.
-                host_changed = user_input[CONF_HOST] != settings.host
-                if host_changed and self._host_used_by_another_entry(user_input[CONF_HOST]):
-                    errors["base"] = "already_configured"
-                elif host_changed and await _pump_unreachable(
-                    self.hass, user_input[CONF_HOST], user_input.get(CONF_SWITCH_ENTITY)
-                ):
-                    errors["base"] = "cannot_connect"
-                else:
-                    preserved = {k: v for k, v in self.config_entry.options.items() if k not in user_input}
-                    return self.async_create_entry(title="", data={**preserved, **user_input})
-
+        values = {**OPTION_DEFAULTS, **self.config_entry.options}
         schema = probatio.Schema(
             {
-                probatio.Required(CONF_HOST, default=settings.host): str,
-                # Suggested (not default) values: a default would come back when the field is cleared.
-                probatio.Optional(CONF_SWITCH_ENTITY): SWITCH_SELECTOR,
-                probatio.Optional(CONF_GRID_POWER_ENTITY): GRID_POWER_SELECTOR,
                 **_bounded_field(CONF_SETPOINT, values, float, POWER_SETTING_MIN, POWER_SETTING_MAX),
                 **_bounded_field(CONF_DEAD_BAND_LOWER, values, float, POWER_SETTING_MIN, POWER_SETTING_MAX),
                 **_bounded_field(CONF_DEAD_BAND_UPPER, values, float, POWER_SETTING_MIN, POWER_SETTING_MAX),
@@ -246,9 +196,4 @@ class EmauxSpv150OptionsFlow(config_entries.OptionsFlow):
                 **_bounded_field(CONF_SPEED_CHANGE_INTERVAL, values, int, 0, 300),
             }
         )
-        suggested = _suggested_entities(settings.switch_entity_id, settings.grid_power_entity)
-        return self.async_show_form(
-            step_id="init",
-            data_schema=self.add_suggested_values_to_schema(schema, suggested),
-            errors=errors,
-        )
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

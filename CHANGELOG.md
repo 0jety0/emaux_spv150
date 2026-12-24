@@ -5,6 +5,37 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.0] — 2026-12-24
+
+The saved configuration is migrated once, at the first start. Entity IDs, history, statistics and settings are kept.
+**There is no way back without a backup**: version 2.3.3 cannot load a migrated entry. Back up Home Assistant first.
+
+### Added
+
+- **Several pumps**: entity unique IDs now start with the ID of their config entry, so a second pump gets its own
+  entities instead of colliding with the first one.
+
+### Changed
+
+- **IP address, power switch and grid sensor are changed in one place**: **⋮ > Reconfigure**. They are no longer in
+  the options form, which keeps the regulation settings. The values in use are kept.
+- **One request at a time**: a command waits for the status read in progress instead of reaching the pump's small web
+  server at the same time.
+
+### Fixed
+
+- **Values that are not finite numbers** (`nan`, `inf`): one of them in the power reading corrupted the energy counter
+  for good, even after a restart, and one in the speed preset or in the grid sensor made the poll fail. They are now
+  read as unknown.
+- **Oversized number in the pump's answer**: reported as an unreadable answer instead of an unexpected error.
+
+### Tooling & project
+
+- GitHub Actions pinned to a commit instead of a tag, which can be moved; the checkout no longer keeps the token.
+- The "reconfiguration successful" message comes from Home Assistant (2026.10+).
+- Config flow tests check the unique ID, and that each form can be completed after an error.
+- README: what the pump's lack of authentication means for your network.
+
 ## [2.3.3] — 2026-11-20
 
 ### Fixed
@@ -247,7 +278,8 @@ Requires **Home Assistant 2026.10** or later (Python 3.14).
 - Config flow UI
 - HACS-compatible
 
-[Unreleased]: https://github.com/0jety0/emaux_spv150/compare/v2.3.3...HEAD
+[Unreleased]: https://github.com/0jety0/emaux_spv150/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/0jety0/emaux_spv150/compare/v2.3.3...v2.4.0
 [2.3.3]: https://github.com/0jety0/emaux_spv150/compare/v2.3.2...v2.3.3
 [2.3.2]: https://github.com/0jety0/emaux_spv150/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/0jety0/emaux_spv150/compare/v2.3.0...v2.3.1

@@ -33,8 +33,7 @@
       "invalid_host": "Invalid IP address or hostname."
     },
     "abort": {
-      "already_configured": "This pump is already configured.",
-      "reconfigure_successful": "Reconfiguration successful."
+      "already_configured": "This pump is already configured."
     }
   },
   "options": {
@@ -42,9 +41,6 @@
       "init": {
         "title": "Update Emaux SPV150 settings",
         "data": {
-          "host": "Pump IP address",
-          "switch_entity": "External power switch entity (optional)",
-          "grid_power_entity": "Grid power sensor entity (optional)",
           "setpoint": "Setpoint (W) — target grid power for the P-controller",
           "dead_band_lower": "Dead band lower bound (W) — below this: speed up",
           "dead_band_upper": "Dead band upper bound (W) — above this: speed down",
@@ -54,9 +50,6 @@
           "speed_change_interval": "Minimum interval between speed changes (seconds, 0 = no limit)"
         },
         "data_description": {
-          "host": "IP address or hostname of the pump on your local network.",
-          "switch_entity": "Smart plug or switch that powers the pump. While it is off, the pump is not polled and its values show as unavailable.",
-          "grid_power_entity": "Power sensor of your grid connection, positive when importing and negative when exporting. Needed for the solar mode.",
           "setpoint": "Grid power the solar mode aims for.",
           "dead_band_lower": "Below this grid power the solar mode speeds the pump up.",
           "dead_band_upper": "Above this grid power the solar mode slows the pump down.",
@@ -68,10 +61,7 @@
       }
     },
     "error": {
-      "cannot_connect": "Cannot connect to the pump. Check the IP address and network.",
-      "invalid_host": "Invalid IP address or hostname.",
-      "dead_band_range_invalid": "Dead band upper bound must be greater than or equal to lower bound.",
-      "already_configured": "Another entry already uses this pump address."
+      "dead_band_range_invalid": "Dead band upper bound must be greater than or equal to lower bound."
     }
   },
   "entity": {

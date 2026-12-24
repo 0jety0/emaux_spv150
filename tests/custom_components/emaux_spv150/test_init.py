@@ -1,5 +1,6 @@
 import logging
 from datetime import timedelta
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from aiohttp import ClientError
@@ -239,6 +240,7 @@ async def test_unknown_switch_at_setup_does_not_start_priming_when_it_reports_on
     """A pump silent at setup was not proven off: the switch reporting ON later must not pause the solar mode."""
     entry = MockConfigEntry(
         domain=DOMAIN,
+        version=2,
         data={"host": MOCK_HOST, "switch_entity": MOCK_SWITCH, "grid_power_entity": "sensor.grid_power"},
         options={"control_mode": "solar"},
         unique_id=MOCK_HOST,
@@ -285,22 +287,22 @@ async def test_setup_retries_when_no_switch_is_configured_and_pump_silent(
     assert config_entry.state is ConfigEntryState.SETUP_RETRY
 
 
-async def _save_options(hass: HomeAssistant, entry, user_input: dict) -> None:
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    await hass.config_entries.options.async_configure(result["flow_id"], user_input=user_input)
-    await hass.async_block_till_done()
+async def _reconfigure(hass: HomeAssistant, entry, user_input: dict) -> None:
+    with patch("custom_components.emaux_spv150.config_flow.PumpAPI") as api_cls:
+        api_cls.return_value.get_status = AsyncMock(return_value=MOCK_STATUS)
+        result = await entry.start_reconfigure_flow(hass)
+        await hass.config_entries.flow.async_configure(result["flow_id"], user_input=user_input)
+        await hass.async_block_till_done()
 
 
 @pytest.mark.asyncio
-async def test_power_switch_changed_in_the_options_is_followed(
-    hass: HomeAssistant, config_entry_with_switch, mock_pump_api
-):
-    """After the options switch to another plug, flipping that plug polls the pump at once."""
+async def test_reconfigured_power_switch_is_followed(hass: HomeAssistant, config_entry_with_switch, mock_pump_api):
+    """After a reconfiguration to another plug, flipping that plug polls the pump at once."""
     new_switch = "switch.new_pool_power"
     hass.states.async_set(MOCK_SWITCH, "on")
     hass.states.async_set(new_switch, "off")
     await setup_integration(hass, config_entry_with_switch)
-    await _save_options(hass, config_entry_with_switch, {"host": MOCK_HOST, "switch_entity": new_switch})
+    await _reconfigure(hass, config_entry_with_switch, {"host": MOCK_HOST, "switch_entity": new_switch})
     reads_before = mock_pump_api.get_status.await_count
 
     hass.states.async_set(new_switch, "on")
@@ -310,14 +312,14 @@ async def test_power_switch_changed_in_the_options_is_followed(
 
 
 @pytest.mark.asyncio
-async def test_grid_sensor_changed_in_the_options_is_followed(hass: HomeAssistant, solar_entry, mock_pump_api):
-    """After the options switch to another grid sensor, the solar mode regulates on that sensor."""
+async def test_reconfigured_grid_sensor_is_followed(hass: HomeAssistant, solar_entry, mock_pump_api):
+    """After a reconfiguration to another grid sensor, the solar mode regulates on that sensor."""
     new_grid = "sensor.new_grid_power"
     hass.states.async_set(MOCK_GRID, "50")  # inside the dead band: no change
     hass.states.async_set(new_grid, "-2000")  # exporting: the solar mode speeds up
     await setup_integration(hass, solar_entry)
 
-    await _save_options(hass, solar_entry, {"host": MOCK_HOST, "grid_power_entity": new_grid})
+    await _reconfigure(hass, solar_entry, {"host": MOCK_HOST, "grid_power_entity": new_grid})
 
     mock_pump_api.set_key.assert_awaited_once_with("SetCurrentSpeed", 1800)
 
@@ -330,7 +332,9 @@ async def test_regulation_setting_changed_in_the_options_applies_without_a_reloa
     await setup_integration(hass, config_entry)
     reads_before = mock_pump_api.get_status.await_count
 
-    await _save_options(hass, config_entry, {"host": MOCK_HOST, "setpoint": 250})
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], user_input={"setpoint": 250})
+    await hass.async_block_till_done()
 
     assert mock_pump_api.get_status.await_count == reads_before
     assert float(state(hass, "number", "setpoint")) == 250

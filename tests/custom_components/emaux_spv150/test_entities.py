@@ -1,7 +1,6 @@
 """Platform behaviour, tested through Home Assistant services and states."""
 
 from datetime import timedelta
-from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.const import STATE_UNAVAILABLE, EntityCategory
@@ -11,7 +10,11 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.icon import async_get_icons
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed, mock_restore_cache_with_extra_data
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    mock_restore_cache_with_extra_data,
+)
 
 from custom_components.emaux_spv150.const import DOMAIN
 
@@ -64,15 +67,9 @@ async def test_options_flow_change_shows_immediately(hass: HomeAssistant, config
     """A setpoint saved through the options flow is displayed at once, not after the next poll."""
     await setup_integration(hass, config_entry)
 
-    with patch(
-        "custom_components.emaux_spv150.config_flow.PumpAPI",
-        return_value=AsyncMock(get_status=AsyncMock(return_value=mock_pump_api.get_status.return_value)),
-    ):
-        result = await hass.config_entries.options.async_init(config_entry.entry_id)
-        await hass.config_entries.options.async_configure(
-            result["flow_id"], user_input={"host": "192.168.1.50", "setpoint": 250}
-        )
-        await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], user_input={"setpoint": 250})
+    await hass.async_block_till_done()
 
     assert float(hass.states.get(entity_id(hass, "number", "setpoint")).state) == 250
 
@@ -205,17 +202,20 @@ async def test_saved_energy_is_restored_at_startup(hass: HomeAssistant, config_e
 
 
 @pytest.mark.asyncio
-async def test_unreadable_saved_energy_restarts_from_zero(hass: HomeAssistant, config_entry, mock_pump_api, caplog):
+@pytest.mark.parametrize("saved", ["abc", "nan"])
+async def test_unreadable_saved_energy_restarts_from_zero(
+    hass: HomeAssistant, config_entry, mock_pump_api, caplog, saved
+):
     """A corrupt saved energy value is reported and the counter starts from zero instead of failing."""
     mock_restore_cache_with_extra_data(
         hass,
-        [(State("sensor.emaux_spv150_energy", "abc"), {"native_value": "abc", "native_unit_of_measurement": "kWh"})],
+        [(State("sensor.emaux_spv150_energy", saved), {"native_value": saved, "native_unit_of_measurement": "kWh"})],
     )
 
     await setup_integration(hass, config_entry)
 
     assert float(hass.states.get(entity_id(hass, "sensor", "energy_kwh")).state) == 0
-    assert "Could not restore energy value: abc" in caplog.text
+    assert f"Could not restore energy value: {saved}" in caplog.text
 
 
 @pytest.mark.asyncio
@@ -250,6 +250,19 @@ async def test_new_polling_interval_applies_without_a_reload(hass: HomeAssistant
     await hass.async_block_till_done()
 
     assert mock_pump_api.get_status.await_count == reads_before + 2
+
+
+@pytest.mark.asyncio
+async def test_two_pumps_have_their_own_entities(hass: HomeAssistant, config_entry, mock_pump_api):
+    """A second pump gets all its entities: unique IDs do not collide between entries."""
+    second = MockConfigEntry(domain=DOMAIN, version=2, data={"host": "192.168.1.60"}, unique_id="192.168.1.60")
+
+    await setup_integration(hass, config_entry)
+    await setup_integration(hass, second)
+
+    registry = er.async_get(hass)
+    first_count = len(er.async_entries_for_config_entry(registry, config_entry.entry_id))
+    assert first_count == len(er.async_entries_for_config_entry(registry, second.entry_id)) == 17
 
 
 async def _set_number(hass: HomeAssistant, key: str, value: float) -> None:
